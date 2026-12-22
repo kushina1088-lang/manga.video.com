@@ -1,1 +1,1 @@
-# manga.video.com
+# manga.video.AI
