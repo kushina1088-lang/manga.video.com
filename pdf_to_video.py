@@ -1,7 +1,9 @@
 import asyncio
 import logging
+import os
 import subprocess
 from pathlib import Path
+from aiohttp import web
 from aiogram import Bot, Dispatcher, F, types
 from aiogram.filters import CommandStart
 from aiogram.enums import ChatAction
@@ -9,10 +11,14 @@ import fitz  # PyMuPDF
 import edge_tts
 
 # SOZLAMALAR
-BOT_TOKEN = "9029858126:AAFWvks0tbg9wgvrLyUFiaCNlgYfg2wIUu0"  # BotFather bergan token
-VOICE = "uz-UZ-SardorNeural"       # O'zbekcha erkak ovozi (ayol ovozi uchun: uz-UZ-MadinaNeural)
+BOT_TOKEN = os.getenv("BOT_TOKEN")
+PORT = int(os.getenv("PORT", "10000"))
+VOICE = "uz-UZ-SardorNeural"
 WORK_DIR = Path("bot_storage")
 WORK_DIR.mkdir(exist_ok=True)
+
+if not BOT_TOKEN:
+    raise RuntimeError("BOT_TOKEN environment variable topilmadi!")
 
 logging.basicConfig(level=logging.INFO)
 bot = Bot(token=BOT_TOKEN)
@@ -109,7 +115,7 @@ async def cmd_start(message: types.Message):
 @dp.message(F.document)
 async def handle_pdf(message: types.Message):
     doc = message.document
-    if not doc.file_name.endswith(".pdf"):
+    if not doc.file_name or not doc.file_name.lower().endswith(".pdf"):
         await message.answer("Iltimos, faqat PDF fayl yuboring!")
         return
 
@@ -151,7 +157,23 @@ async def handle_pdf(message: types.Message):
                 pass
 
 
+async def health_handler(request: web.Request) -> web.Response:
+    return web.Response(text="OK")
+
+
+async def start_web_server():
+    app = web.Application()
+    app.router.add_get("/", health_handler)
+    app.router.add_get("/health", health_handler)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, "0.0.0.0", PORT)
+    await site.start()
+    logging.info(f"Health server listening on port {PORT}")
+
+
 async def main():
+    await start_web_server()
     await dp.start_polling(bot)
 
 
